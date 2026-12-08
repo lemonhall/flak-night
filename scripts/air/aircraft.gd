@@ -13,6 +13,10 @@ var hit_radius := 6.0
 var bomb_capacity := 0
 var score_value := 100
 var game = null
+var boss_tier := 0
+var stage_index := 0
+var is_egg := false
+var display_override := ""
 
 var velocity := Vector3.ZERO
 var waypoints: Array = []
@@ -46,9 +50,11 @@ var engine_sound: AudioStreamPlayer3D
 var smoke_fx: GPUParticles3D
 var fire_fx: GPUParticles3D
 
-func setup(p_kind: String, p_game: Node) -> void:
+func setup(p_kind: String, p_game: Node, p_boss := 0, p_stage := 0) -> void:
 	kind = p_kind
 	game = p_game
+	boss_tier = p_boss
+	stage_index = p_stage
 	match kind:
 		"bomber":
 			max_hp = 500.0
@@ -72,6 +78,13 @@ func setup(p_kind: String, p_game: Node) -> void:
 			speed = 75.0
 			turn_rate = 0.60
 			score_value = 130
+	max_hp *= 1.0 + float(p_stage) * 0.16
+	speed *= 1.0 + float(p_stage) * 0.02
+	score_value += p_stage * 30
+	if p_boss > 0:
+		max_hp *= 4.0 + float(p_boss) * 2.0
+		score_value *= 6
+		speed *= 0.94
 	hp = max_hp
 
 func _ready() -> void:
@@ -88,6 +101,9 @@ func _ready() -> void:
 	else:
 		body.scale = Vector3(2.0, 2.0, 2.0)
 		hit_radius *= 1.6
+	if boss_tier > 0:
+		body.scale *= Vector3.ONE * (1.8 + float(boss_tier) * 0.12)
+		hit_radius *= 1.25 + float(boss_tier) * 0.10
 	wing_nodes = {"L": body.get_node_or_null("WingL"), "R": body.get_node_or_null("WingR")}
 	wing_hp = {"L": max_hp * 0.38, "R": max_hp * 0.38}
 	tail_hp = max_hp * 0.45
@@ -232,11 +248,17 @@ func _process(delta: float) -> void:
 			e.scale = Vector3(1.0, randf_range(0.85, 1.2), 1.0)
 
 func display_name() -> String:
+	if display_override != "":
+		return display_override
+	var base := "喷气战斗机"
 	match kind:
-		"bomber": return "重轰炸机"
-		"prop": return "攻击机"
-		"santa": return "圣诞老人"
-		_: return "喷气战斗机"
+		"bomber": base = "重轰炸机"
+		"prop": base = "攻击机"
+		"santa": base = "圣诞老人"
+		_: base = "喷气战斗机"
+	if boss_tier > 0:
+		return "BOSS · " + base
+	return base
 
 func _physics_process(delta: float) -> void:
 	if tumbling:

@@ -7,6 +7,10 @@ var score := 0
 var base_hp := 150.0
 var base_max := 150.0
 var wave := 0
+var stage := 0
+var pending_wave := 0
+var boss_ac = null
+var victory := false
 var wave_sub := ""
 var wave_active := false
 var spawn_queue: Array = []
@@ -73,6 +77,8 @@ func _ready() -> void:
 		call_deferred("_run_santatest")
 	elif App.groundtest:
 		call_deferred("_run_groundtest")
+	elif App.stagetest:
+		call_deferred("_run_stagetest")
 
 func _process(delta: float) -> void:
 	if paused or game_over:
@@ -86,40 +92,52 @@ func _process(delta: float) -> void:
 			if bool(s.get("ground", false)):
 				spawn_ground_unit()
 			else:
-				spawn_aircraft(String(s["kind"]), float(s["alt"]))
+				spawn_aircraft(String(s["kind"]), float(s["alt"]), int(s.get("boss", 0)), int(s.get("stage", stage)))
 
 		# wave completion
 		if wave_active and spawn_queue.is_empty():
 			var alive := 0
 			for ac in all_targets():
-				if ac.kind != "santa":
+				if ac.kind != "santa" and not ac.is_egg:
 					alive += 1
 			if alive == 0:
 				wave_active = false
-				intermission = 6.0
-				var bonus := 150 * (wave + 1)
-				score += bonus
-				base_hp = minf(base_max, base_hp + 8.0)
-				hud.show_banner("空域清空", "第 %d 波完成   +%d   维修 +8" % [wave + 1, bonus])
-				Sfx.play("horn", -8.0, 1.05)
+				if wave >= 9:
+					_stage_clear()
+				else:
+					intermission = 6.0
+					pending_wave = wave + 1
+					var bonus := 150 * (stage * 10 + wave + 1)
+					score += bonus
+					base_hp = minf(base_max, base_hp + 8.0)
+					hud.show_banner("空域清空", "STAGE %d · WAVE %d 完成   +%d   维修 +8" % [stage + 1, wave + 1, bonus])
+					Sfx.play("horn", -8.0, 1.05)
 
 		if not wave_active and not game_over:
 			intermission -= delta
 			if intermission <= 0.0:
-				start_wave(wave + 1)
+				start_wave(pending_wave)
+
+	# boss bar
+	if boss_ac != null and is_instance_valid(boss_ac) and not boss_ac.dead:
+		if hud != null:
+			hud.update_boss(boss_ac)
+	else:
+		boss_ac = null
+		if hud != null:
+			hud.hide_boss()
+
+	# stage easter egg: one per stage, not during boss waves
+	if not santa_mode and wave >= 2 and wave != 4 and wave != 9 and santa_count < 1:
+		santa_timer += delta
+		if santa_timer > santa_wait:
+			santa_timer = 0.0
+			spawn_stage_egg()
 
 	# clean list
 	for i in range(aircraft.size() - 1, -1, -1):
 		if not is_instance_valid(aircraft[i]):
 			aircraft.remove_at(i)
-
-	# santa can visit up to three times per run
-	if not santa_mode and wave >= 2 and santa_count < 3:
-		santa_timer += delta
-		if santa_timer > santa_wait:
-			santa_timer = 0.0
-			santa_wait = randf_range(55.0, 80.0)
-			spawn_santa()
 
 	if snow != null and gunner != null and gunner.camera() != null:
 		snow.global_position = gunner.camera().global_position
@@ -129,12 +147,15 @@ func start_wave(index: int) -> void:
 	wave_active = true
 	wave_time = 0.0
 	spawn_queue.clear()
-	var w: Dictionary = Waves.get_wave(index)
+	boss_ac = null
+	if hud != null:
+		hud.hide_boss()
+	var w: Dictionary = Waves.get_wave(stage, index)
 	wave_bearing = randf() * TAU
 	var bearing_deg := int(rad_to_deg(wave_bearing)) % 360
 	if bearing_deg < 0:
 		bearing_deg += 360
-	wave_sub = String(w.get("sub", "")) + "  ·  方位 %03d" % bearing_deg
+	wave_sub = "%s  ·  方位 %03d" % [String(w.get("sub", "")), bearing_deg]
 	var t := 0.0
 	for unit in w["units"]:
 		t += float(unit.get("delay", 0.0))
@@ -142,11 +163,12 @@ func start_wave(index: int) -> void:
 			spawn_queue.append({
 				"t": t, "kind": String(unit["kind"]), "alt": float(unit["alt"]),
 				"ground": bool(unit.get("ground", false)),
+				"boss": int(unit.get("boss", 0)), "stage": stage,
 			})
 			t += randf_range(2.2, 3.4)
 	if hud != null:
-		hud.show_banner("第 %d 波" % (index + 1), wave_sub)
-		if index == 0:
+		hud.show_banner("STAGE %02d · WAVE %02d" % [stage + 1, index + 1], wave_sub)
+		if index == 0 and stage == 0:
 			hud.toast("右键开镜 · 瞄准青色提前点")
 	Sfx.play("horn", -6.0)
 	# swing the mount toward the incoming bearing so the player sees the raid
@@ -154,21 +176,22 @@ func start_wave(index: int) -> void:
 		gunner.yaw = atan2(cos(wave_bearing), sin(wave_bearing))
 		gunner.pitch = deg_to_rad(34.0)
 
-func spawn_aircraft(kind: String, alt: float) -> Aircraft:
+func spawn_aircraft(kind: String, alt: float, p_boss := 0, p_stage := -1) -> Aircraft:
 	var bearing := wave_bearing + randf_range(-0.16, 0.16)
 	var inward := Vector3(-cos(bearing), 0.0, -sin(bearing))
 	var side := Vector3(-sin(bearing), 0.0, cos(bearing))
-	var cross_dist := randf_range(500.0, 650.0)
+	var cross_dist := randf_range(360.0, 460.0) if p_boss > 0 else randf_range(500.0, 650.0)
+	var half_span := 300.0 if p_boss > 0 else 520.0
 	var cross_center := inward * cross_dist
 	cross_center.y = alt
-	var entry := cross_center - side * 520.0
+	var entry := cross_center - side * half_span
 	entry.y = alt
-	var exit := cross_center + side * 520.0
+	var exit := cross_center + side * half_span
 	exit.y = alt * 0.95
 	var egress := exit - inward * 1100.0
 	egress.y = alt * 1.1
 	var ac := Aircraft.new()
-	ac.setup(kind, self)
+	ac.setup(kind, self, p_boss, stage if p_stage < 0 else p_stage)
 	ac.position = entry
 	ac.bomb_target = Vector3.ZERO
 	ac.retreat_index = 1
@@ -176,6 +199,12 @@ func spawn_aircraft(kind: String, alt: float) -> Aircraft:
 	ac.set_path([exit, egress])
 	aircraft.append(ac)
 	ac.escaped.connect(_on_aircraft_escaped)
+	if p_boss > 0:
+		boss_ac = ac
+		if hud != null:
+			hud.show_boss(ac)
+		Sfx.play("alarm", -4.0, 0.75)
+		hud.show_banner("警告 · BOSS" if p_boss == 2 else "警告 · 精英目标", ac.display_name())
 	return ac
 
 func spawn_ground_unit() -> void:
@@ -226,9 +255,11 @@ func _clear_for_santa() -> void:
 		if is_instance_valid(gu):
 			gu.queue_free()
 	ground_units.clear()
-	wave_active = false
-	intermission = 999.0
+	boss_ac = null
 	if hud != null:
+		hud.hide_boss()
+		wave_active = false
+		intermission = 999.0
 		hud.show_banner("空袭暂停", "夜空中只剩下铃铛声……")
 
 func _exit_santa_mode() -> void:
@@ -238,12 +269,118 @@ func _exit_santa_mode() -> void:
 	Sfx.stop_santa_bells()
 	wave_active = false
 	wave_time = 0.0
+	pending_wave = wave
 	intermission = 4.0
 	santa_timer = 0.0
-	if santa_count < 3:
-		santa_wait = randf_range(45.0, 70.0)
 
-func spawn_santa() -> void:
+func spawn_stage_egg() -> void:
+	var egg := Waves.egg(stage)
+	if String(egg.get("type", "santa")) == "santa":
+		spawn_santa(String(egg.get("name", "圣诞老人")), int(egg.get("score", 5000)))
+	else:
+		santa_count += 1
+		_spawn_egg_aircraft(egg)
+
+func _spawn_egg_aircraft(egg: Dictionary) -> void:
+	santa_mode = true
+	_clear_for_santa()
+	var bearing := randf() * TAU
+	var start := Vector3(cos(bearing) * 650.0, 300.0, sin(bearing) * 650.0)
+	var mid := Vector3(cos(bearing + 0.75) * 400.0, 280.0, sin(bearing + 0.75) * 400.0)
+	var end := Vector3(cos(bearing + 1.6) * 900.0, 340.0, sin(bearing + 1.6) * 900.0)
+	var ac := Aircraft.new()
+	ac.setup(String(egg.get("kind", "jet")), self, 0, stage)
+	ac.position = start
+	ac.display_override = String(egg.get("name", "彩蛋"))
+	ac.is_egg = true
+	ac.max_hp = 800.0 + float(stage) * 180.0
+	ac.hp = ac.max_hp
+	ac.score_value = int(egg.get("score", 3000))
+	ac.speed = 55.0
+	add_child(ac)
+	ac.body.scale *= Vector3(1.15, 1.15, 1.15)
+	ac.hit_radius *= 1.15
+	ac.set_path([mid, end])
+	aircraft.append(ac)
+	ac.escaped.connect(_on_aircraft_escaped)
+	_tint_egg(ac, egg.get("color", Color(1.0, 0.8, 0.3)), String(egg.get("name", "")).contains("幽灵"))
+	if gunner != null and not App.is_capture() and not App.autoplay:
+		var to := mid - gunner.camera().global_position
+		gunner.yaw = atan2(-to.x, -to.z)
+		gunner.pitch = clampf(atan2(to.y, Vector2(to.x, to.z).length()), -0.05, 1.25)
+	Sfx.play("sparkle", -3.0, 0.9)
+	if hud != null:
+		hud.toast("%s 出现了 —— 彩蛋 +%d" % [ac.display_override, ac.score_value])
+
+func _tint_egg(ac: Aircraft, color: Color, ghost: bool) -> void:
+	var stack: Array = [ac.body]
+	while stack.size() > 0:
+		var n: Node3D = stack.pop_back()
+		for c in n.get_children():
+			if c is MeshInstance3D:
+				var mi := c as MeshInstance3D
+				var m := mi.get_active_material(0)
+				if m is StandardMaterial3D:
+					var d: StandardMaterial3D = (m as StandardMaterial3D).duplicate()
+					d.albedo_color = color
+					d.emission_enabled = true
+					d.emission = color
+					d.emission_energy_multiplier = 2.4
+					if ghost:
+						d.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+						d.albedo_color.a = 0.58
+						d.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+					mi.set_surface_override_material(0, d)
+			if c is Node3D:
+				stack.append(c)
+	var halo := ac.get_node_or_null("Halo") as MeshInstance3D
+	if halo != null and halo.mesh != null and halo.mesh.material is StandardMaterial3D:
+		var hm: StandardMaterial3D = (halo.mesh.material as StandardMaterial3D).duplicate()
+		hm.albedo_color = Color(color.r, color.g, color.b, 0.28)
+		halo.mesh.material = hm
+		halo.scale *= 1.5
+
+func _stage_clear() -> void:
+	var cleared := stage
+	stage += 1
+	wave = 0
+	pending_wave = 0
+	wave_active = false
+	santa_count = 0
+	santa_timer = 0.0
+	santa_wait = randf_range(30.0, 48.0)
+	boss_ac = null
+	if hud != null:
+		hud.hide_boss()
+	base_hp = minf(base_max, base_hp + 20.0)
+	if stage >= Waves.STAGE_COUNT:
+		_victory()
+		return
+	stage = mini(stage, Waves.STAGE_COUNT - 1)
+	intermission = 8.0
+	var bonus := 500 * (cleared + 1)
+	score += bonus
+	if hud != null:
+		hud.show_banner("STAGE %02d CLEAR" % (cleared + 1), "下一关：%s   +%d   维修 +20" % [Waves.stage_name(stage), bonus])
+	Sfx.play("horn", -4.0, 1.1)
+
+func _victory() -> void:
+	if game_over:
+		return
+	game_over = true
+	victory = true
+	santa_mode = false
+	Sfx.stop_santa_bells()
+	if gunner != null:
+		gunner.set_control(false, "victory")
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	App.record_score(score)
+	if hud != null:
+		hud.show_victory(score, App.best_score)
+	Sfx.stop_music(1.5)
+	Sfx.play("horn", -2.0, 1.2)
+
+func spawn_santa(egg_name := "圣诞老人", egg_score := 5000) -> void:
 	santa_mode = true
 	santa_count += 1
 	_clear_for_santa()
@@ -254,6 +391,11 @@ func spawn_santa() -> void:
 	var ac := Aircraft.new()
 	ac.setup("santa", self)
 	ac.position = start
+	ac.display_override = egg_name
+	ac.is_egg = true
+	ac.score_value = egg_score
+	ac.max_hp = 2200.0 + float(stage) * 220.0
+	ac.hp = ac.max_hp
 	add_child(ac)
 	ac.set_path([mid, end])
 	aircraft.append(ac)
@@ -263,15 +405,16 @@ func spawn_santa() -> void:
 		var to := mid - gunner.camera().global_position
 		gunner.yaw = atan2(-to.x, -to.z)
 		gunner.pitch = clampf(atan2(to.y, Vector2(to.x, to.z).length()), -0.05, 1.25)
-	hud.toast("圣诞老人来了 —— 专心打他")
+	hud.toast("%s 来了 —— 专心打他" % egg_name)
 
 func _on_aircraft_escaped(ac: Aircraft) -> void:
 	aircraft.erase(ac)
-	if ac.kind == "santa":
-		Sfx.stop_santa_bells()
+	if ac.kind == "santa" or ac.is_egg:
+		if ac.kind == "santa":
+			Sfx.stop_santa_bells()
 		_exit_santa_mode()
 		if hud != null:
-			hud.toast("刚才那是…… 驯鹿？")
+			hud.toast("刚才那是…… 什么东西？")
 		return
 	base_hp -= 4.0
 	if hud != null:
@@ -291,19 +434,29 @@ func on_aircraft_damaged(ac: Aircraft, amount: float, pos: Vector3) -> void:
 
 func on_aircraft_killed(ac: Aircraft) -> void:
 	aircraft.erase(ac)
-	score += ac.score_value
+	if ac.kind != "santa":
+		score += ac.score_value
+	if ac.boss_tier > 0:
+		boss_ac = null
+		if hud != null:
+			hud.hide_boss()
+			hud.show_banner("BOSS 击落", "%s   +%d" % [ac.display_name(), ac.score_value])
+	if ac.is_egg and ac.kind != "santa":
+		_exit_santa_mode()
+		if hud != null:
+			hud.show_banner(ac.display_override, "彩蛋击落   +%d" % ac.score_value)
 	if hud != null:
 		hud.add_kill("%s   +%d" % [ac.display_name(), ac.score_value], Color(1.0, 0.82, 0.5))
-	if ac.kind == "bomber" and hud != null:
+	if ac.kind == "bomber" and hud != null and ac.boss_tier == 0:
 		hud.toast("重轰炸机坠毁")
 
 func on_santa_down(ac: Aircraft) -> void:
 	Sfx.stop_santa_bells()
 	_exit_santa_mode()
-	score += 5000
+	score += ac.score_value
 	if hud != null:
-		hud.show_banner("圣诞快乐？", "你击落了圣诞老人…… 礼物散落一地  +5000")
-		hud.add_kill("SANTA   +5000", Color(1.0, 0.45, 0.45))
+		hud.show_banner("圣诞快乐？", "你击落了%s……   +%d" % [ac.display_name(), ac.score_value])
+		hud.add_kill("SANTA   +%d" % ac.score_value, Color(1.0, 0.45, 0.45))
 	Sfx.play("sparkle", -2.0, 0.9)
 	if fx != null:
 		for i in 8:
@@ -430,6 +583,45 @@ func _unhandled_input(event: InputEvent) -> void:
 		if k == KEY_ESCAPE:
 			toggle_pause()
 			get_viewport().set_input_as_handled()
+
+func _run_stagetest() -> void:
+	await get_tree().create_timer(0.6).timeout
+	print("STAGETEST start stage=%d wave=%d name=%s" % [stage, wave, Waves.stage_name(stage)])
+	start_wave(3)
+	var queued_tanks := 0
+	for s in spawn_queue:
+		if bool(s.get("ground", false)):
+			queued_tanks += 1
+	print("STAGETEST wave4 ground_units_queued=", queued_tanks)
+	start_wave(4)
+	await get_tree().create_timer(0.3).timeout
+	var boss = boss_ac
+	print("STAGETEST boss=", boss != null, " name=", boss.display_name() if boss != null else "-", " hp=", boss.hp if boss != null else 0)
+	if boss != null:
+		boss.take_damage(999999.0, boss.global_position, "body")
+	await get_tree().create_timer(0.2).timeout
+	print("STAGETEST boss_after=", boss_ac)
+	_stage_clear()
+	print("STAGETEST after_clear stage=%d wave=%d name=%s" % [stage, wave, Waves.stage_name(stage)])
+	intermission = 0.01
+	await get_tree().create_timer(0.25).timeout
+	print("STAGETEST next_wave wave=%d active=%s planes=%d" % [wave, str(wave_active), aircraft.size()])
+	stage = 1
+	wave = 2
+	santa_count = 0
+	santa_timer = 0.0
+	santa_wait = 0.01
+	await get_tree().create_timer(0.3).timeout
+	print("STAGETEST egg mode=", santa_mode, " planes=", aircraft.size())
+	if aircraft.size() > 0:
+		var e = aircraft[aircraft.size() - 1]
+		print("STAGETEST egg name=", e.display_name(), " is_egg=", e.is_egg, " hp=", e.hp)
+	santa_mode = false
+	stage = 9
+	wave = 9
+	_stage_clear()
+	print("STAGETEST victory=", victory, " game_over=", game_over)
+	get_tree().quit()
 
 func _run_santatest() -> void:
 	await get_tree().create_timer(1.2).timeout
@@ -598,6 +790,8 @@ func _run_capture() -> void:
 			await _pose_wing()
 		"s57":
 			await _pose_s57()
+		"boss":
+			await _pose_boss()
 		"plane":
 			_pose_plane()
 		"optics":
@@ -716,6 +910,16 @@ func _pose_ground() -> void:
 	await get_tree().create_timer(0.4).timeout
 	hud.show_banner("", "")
 	hud.toast("")
+
+func _pose_boss() -> void:
+	gunner.set_control(true)
+	stage = 0
+	wave = 4
+	start_wave(4)
+	await get_tree().create_timer(0.7).timeout
+	if boss_ac != null and is_instance_valid(boss_ac):
+		_aim_at(boss_ac.global_position)
+	await get_tree().create_timer(0.5).timeout
 
 func _pose_s57() -> void:
 	gunner.set_control(true)

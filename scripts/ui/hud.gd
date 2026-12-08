@@ -33,6 +33,9 @@ var overlay_title: Label
 var overlay_sub: Label
 var overlay_box: VBoxContainer
 var overlay_dim: ColorRect
+var boss_name: Label
+var boss_bg: ColorRect
+var boss_fill: ColorRect
 
 var font_cn: SystemFont
 var font_num: SystemFont
@@ -128,6 +131,24 @@ func _build_text() -> void:
 	base_text.size = Vector2(420, 26)
 	base_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 
+	boss_name = _mk_label("", 20, RED, font_cn)
+	boss_name.position = Vector2(660, 18)
+	boss_name.size = Vector2(600, 28)
+	boss_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	boss_name.visible = false
+	boss_bg = ColorRect.new()
+	boss_bg.position = Vector2(700, 52)
+	boss_bg.size = Vector2(520, 7)
+	boss_bg.color = Color(0.16, 0.06, 0.06, 0.85)
+	boss_bg.visible = false
+	root.add_child(boss_bg)
+	boss_fill = ColorRect.new()
+	boss_fill.position = Vector2(700, 52)
+	boss_fill.size = Vector2(520, 7)
+	boss_fill.color = RED
+	boss_fill.visible = false
+	root.add_child(boss_fill)
+
 	gun_label = _mk_label("35mm 双联高炮", 25, GREEN, font_cn)
 	gun_label.position = Vector2(54, 916)
 	gun_label.size = Vector2(700, 34)
@@ -193,7 +214,8 @@ func _process(delta: float) -> void:
 	if game == null or gunner == null:
 		return
 	var w: int = int(game.wave) + 1
-	wave_label.text = "WAVE %02d" % w
+	var s: int = int(game.stage) + 1
+	wave_label.text = "STAGE %02d  WAVE %02d/10" % [s, w]
 	wave_sub.text = String(game.wave_sub)
 	score_label.text = _fmt(int(game.score))
 	best_label.text = "BEST " + _fmt(int(App.best_score))
@@ -276,6 +298,37 @@ func show_pause() -> void:
 	_show_overlay("暂 停", "夜战仍在继续", [
 		{"label": "继续作战", "cb": func() -> void: game.toggle_pause()},
 		{"label": "重新开始", "cb": func() -> void: get_tree().paused = false; get_tree().reload_current_scene()},
+		{"label": "返回菜单", "cb": func() -> void: get_tree().paused = false; App.goto_menu()},
+	])
+
+func show_boss(ac) -> void:
+	if ac == null:
+		return
+	boss_name.text = String(ac.display_name())
+	boss_name.visible = true
+	boss_bg.visible = true
+	boss_fill.visible = true
+	boss_fill.size.x = 520.0
+
+func update_boss(ac) -> void:
+	if ac == null or not is_instance_valid(ac):
+		hide_boss()
+		return
+	var f := clampf(float(ac.hp) / maxf(float(ac.max_hp), 1.0), 0.0, 1.0)
+	boss_fill.size.x = 520.0 * f
+	boss_fill.color = RED if f < 0.35 else AMBER
+
+func hide_boss() -> void:
+	if boss_name != null:
+		boss_name.visible = false
+	if boss_bg != null:
+		boss_bg.visible = false
+	if boss_fill != null:
+		boss_fill.visible = false
+
+func show_victory(score: int, best: int) -> void:
+	_show_overlay("全关卡通关", "十个关卡全部清空 · 最终得分 %s   历史最佳 %s" % [_fmt(score), _fmt(best)], [
+		{"label": "再来一次", "cb": func() -> void: get_tree().paused = false; get_tree().reload_current_scene()},
 		{"label": "返回菜单", "cb": func() -> void: get_tree().paused = false; App.goto_menu()},
 	])
 

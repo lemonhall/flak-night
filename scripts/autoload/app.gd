@@ -16,6 +16,7 @@ var pausetest := false
 var wavetest := false
 var santatest := false
 var groundtest := false
+var stagetest := false
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -44,6 +45,8 @@ func _parse_args() -> void:
 			santatest = true
 		elif a == "--groundtest":
 			groundtest = true
+		elif a == "--stagetest":
+			stagetest = true
 	if capture_mode != "" and capture_out == "":
 		capture_out = ProjectSettings.globalize_path("res://shots/%s.png" % capture_mode)
 
