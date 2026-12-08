@@ -949,7 +949,7 @@ func _pose_map(index: int) -> void:
 	wave = 0
 	wave_sub = Waves.stage_tag(stage)
 	gunner.set_control(true)
-	gunner.yaw = [0.0, PI, -0.72, PI, PI, PI, PI, 0.0, -0.72, PI][stage]
+	gunner.yaw = [0.0, PI, -0.72, PI, PI, PI, PI, 0.0, -0.72, 1.93][stage]
 	gunner.pitch = deg_to_rad(10.0)
 	if hud != null:
 		hud.show_banner("", "")

@@ -87,7 +87,18 @@ const THEMES := [
 ]
 
 static func theme(index: int) -> Dictionary:
-	return THEMES[clampi(index, 0, THEMES.size() - 1)]
+	var i := clampi(index, 0, THEMES.size() - 1)
+	var base: Dictionary = THEMES[i].duplicate(true)
+	var mod = _map_module(i)
+	if mod != null:
+		base.merge(mod.patch(), true)
+	return base
+
+static func _map_module(index: int):
+	var path := "res://scripts/world/maps/map_%02d.gd" % (index + 1)
+	if not ResourceLoader.exists(path):
+		return null
+	return load(path)
 
 static func create_environment(quality: int, theme_index := 0, menu := false) -> WorldEnvironment:
 	var th := theme(theme_index)
@@ -210,6 +221,9 @@ static func build_airfield(root: Node3D, quality: int, theme_index := 0) -> Dict
 		_build_water(root, th)
 	if th["snow"]:
 		out["snow"] = _build_snow(root, quality)
+	var mod = _map_module(theme_index)
+	if mod != null:
+		mod.decorate(root, th)
 	return out
 
 # ------------------------------------------------------------------ terrain
