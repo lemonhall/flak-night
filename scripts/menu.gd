@@ -23,10 +23,10 @@ func _ready() -> void:
 	font_num = SystemFont.new()
 	font_num.font_names = PackedStringArray(["Bahnschrift SemiCondensed", "Bahnschrift", "Consolas"])
 
-	env = EnvBuilder.create_environment(App.quality, true)
+	env = EnvBuilder.create_environment(App.quality, 0, true)
 	add_child(env)
-	add_child(EnvBuilder.create_moon())
-	EnvBuilder.build_airfield(self, App.quality)
+	add_child(EnvBuilder.create_moon(0))
+	EnvBuilder.build_airfield(self, App.quality, 0)
 	_build_guns()
 	_build_camera()
 	_build_ui()
@@ -182,7 +182,7 @@ func _build_ui() -> void:
 	var hint := _label("彩蛋：平安夜前后，留意天上的铃铛声。", 15, Color(0.55, 0.68, 0.62, 0.55), font_cn)
 	hint.position = Vector2(98, 1000)
 	hint.size = Vector2(1000, 26)
-	var ver := _label("GODOT 4.7  ·  v2.0  ·  10 STAGES", 13, Color(0.45, 0.55, 0.50, 0.45), font_num)
+	var ver := _label("GODOT 4.7  ·  v2.1  ·  10 STAGES / 10 MAPS", 13, Color(0.45, 0.55, 0.50, 0.45), font_num)
 	ver.position = Vector2(1560, 1002)
 	ver.size = Vector2(280, 24)
 	ver.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT

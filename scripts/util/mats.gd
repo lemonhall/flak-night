@@ -116,3 +116,33 @@ static func rock() -> StandardMaterial3D:
 		m.albedo_color = Color(0.16, 0.17, 0.18)
 		m.roughness = 0.95
 		return m)
+
+static func ground_material(color: Color, rough := 0.95, normal_scale := 0.4, tex_path := "") -> StandardMaterial3D:
+	var key := "ground|%s|%.2f|%s" % [color.to_html(), rough, tex_path]
+	return _cached(key, func() -> StandardMaterial3D:
+		var m := StandardMaterial3D.new()
+		if tex_path != "":
+			m.albedo_texture = MeshFactory.tex(tex_path)
+			m.albedo_color = color
+		else:
+			m.albedo_color = color
+		m.roughness = rough
+		m.normal_enabled = true
+		m.normal_texture = MeshFactory.tex("res://textures/concrete_normal.png")
+		m.normal_scale = normal_scale
+		m.uv1_scale = Vector3(260, 260, 1)
+		m.texture_repeat = true
+		return m)
+
+static func water() -> StandardMaterial3D:
+	return _cached("water", func() -> StandardMaterial3D:
+		var m := StandardMaterial3D.new()
+		m.albedo_color = Color(0.025, 0.070, 0.105)
+		m.metallic = 0.55
+		m.roughness = 0.12
+		m.normal_enabled = true
+		m.normal_texture = MeshFactory.tex("res://textures/concrete_normal.png")
+		m.normal_scale = 0.08
+		m.uv1_scale = Vector3(160, 160, 1)
+		m.texture_repeat = true
+		return m)

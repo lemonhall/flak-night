@@ -23,6 +23,8 @@ var gunner: Gunner
 var hud: HUD
 var fx: FX
 var world_env: WorldEnvironment
+var moon: DirectionalLight3D
+var airfield_root: Node3D
 var snow: GPUParticles3D
 
 var santa_count := 0
@@ -34,11 +36,7 @@ var wave_bearing := 0.0
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	randomize()
-	world_env = EnvBuilder.create_environment(App.quality)
-	add_child(world_env)
-	add_child(EnvBuilder.create_moon())
-	var built := EnvBuilder.build_airfield(self, App.quality)
-	snow = built["snow"]
+	_build_stage_world(0)
 
 	fx = FX.new()
 	fx.name = "FX"
@@ -79,6 +77,23 @@ func _ready() -> void:
 		call_deferred("_run_groundtest")
 	elif App.stagetest:
 		call_deferred("_run_stagetest")
+
+func _build_stage_world(index: int) -> void:
+	if world_env != null:
+		world_env.queue_free()
+	if moon != null:
+		moon.queue_free()
+	if airfield_root != null:
+		airfield_root.queue_free()
+	world_env = EnvBuilder.create_environment(App.quality, index)
+	add_child(world_env)
+	moon = EnvBuilder.create_moon(index)
+	add_child(moon)
+	airfield_root = Node3D.new()
+	airfield_root.name = "Airfield"
+	add_child(airfield_root)
+	var built := EnvBuilder.build_airfield(airfield_root, App.quality, index)
+	snow = built["snow"]
 
 func _process(delta: float) -> void:
 	if paused or game_over:
@@ -357,6 +372,7 @@ func _stage_clear() -> void:
 		_victory()
 		return
 	stage = mini(stage, Waves.STAGE_COUNT - 1)
+	_build_stage_world(stage)
 	intermission = 8.0
 	var bonus := 500 * (cleared + 1)
 	score += bonus
@@ -756,6 +772,16 @@ func _run_autoplay() -> void:
 
 # ------------------------------------------------------------------ captures
 func _run_capture() -> void:
+	if App.capture_mode.begins_with("map"):
+		var n := int(App.capture_mode.trim_prefix("map")) - 1
+		await _pose_map(n)
+		await get_tree().create_timer(0.1).timeout
+		await RenderingServer.frame_post_draw
+		var mim := get_viewport().get_texture().get_image()
+		mim.save_png(App.capture_out)
+		print("CAPTURED ", App.capture_out, " ", mim.get_size())
+		get_tree().quit()
+		return
 	if App.capture_mode == "start":
 		await get_tree().create_timer(0.4).timeout
 		gunner.set_control(false)
@@ -910,6 +936,25 @@ func _pose_ground() -> void:
 	await get_tree().create_timer(0.4).timeout
 	hud.show_banner("", "")
 	hud.toast("")
+
+func _pose_map(index: int) -> void:
+	for ac in aircraft:
+		if is_instance_valid(ac):
+			ac.queue_free()
+	aircraft.clear()
+	spawn_queue.clear()
+	wave_active = false
+	stage = clampi(index, 0, Waves.STAGE_COUNT - 1)
+	_build_stage_world(stage)
+	wave = 0
+	wave_sub = Waves.stage_tag(stage)
+	gunner.set_control(true)
+	gunner.yaw = [0.0, PI, -0.72, PI, PI, PI, PI, 0.0, -0.72, PI][stage]
+	gunner.pitch = deg_to_rad(10.0)
+	if hud != null:
+		hud.show_banner("", "")
+		hud.toast("%s  ·  %s" % [Waves.stage_name(stage), Waves.stage_tag(stage)])
+	await get_tree().create_timer(0.6).timeout
 
 func _pose_boss() -> void:
 	gunner.set_control(true)

@@ -9,6 +9,7 @@ uniform vec3 city_color : source_color = vec3(1.0, 0.52, 0.20);
 uniform float star_amount = 1.0;
 uniform float cloud_amount = 0.34;
 uniform float moon_disc_size = 0.99972;
+uniform float daylight : hint_range(0.0, 1.0) = 0.0;
 
 float hash13(vec3 p3) {
 	p3 = fract(p3 * 0.1031);
@@ -70,30 +71,33 @@ void sky() {
 		float tw = 0.6 + 0.4 * sin(TIME * (0.8 + rnd * 2.6) + rnd * 47.0);
 		float s = smoothstep(0.52, 0.0, dist) * tw;
 		vec3 tint = mix(vec3(0.68, 0.78, 1.0), vec3(1.0, 0.88, 0.72), hash13(cell + 9.4));
-		col += tint * s * star_amount * smoothstep(0.015, 0.22, d.y) * 1.35;
+		col += tint * s * star_amount * (1.0 - daylight) * smoothstep(0.015, 0.22, d.y) * 1.35;
 	}
 
-	// moon
+	// moon / sun
 	vec3 md = normalize(moon_dir);
 	float mdot = max(dot(d, md), 0.0);
 	float disc = smoothstep(moon_disc_size, moon_disc_size + 0.00022, mdot);
 	float mottle = 0.82 + 0.18 * hash13(floor(d * 1400.0));
-	col += moon_color * disc * 9.0 * mottle;
-	col += moon_color * (pow(mdot, 260.0) * 0.55 + pow(mdot, 16.0) * 0.07);
+	col += moon_color * disc * mix(9.0, 4.0, daylight) * mottle;
+	col += moon_color * (pow(mdot, 260.0) * mix(0.55, 0.9, daylight) + pow(mdot, 16.0) * mix(0.07, 0.18, daylight));
 
-	// cloud deck, lit from the moon side
+	// cloud deck, lit from the moon / sun side
 	if (d.y > 0.015) {
 		vec2 cuv = d.xz / (d.y + 0.10);
 		float cl = fbm(vec3(cuv * 0.55, TIME * 0.004));
 		cl = smoothstep(0.50, 0.80, cl);
 		float side = pow(max(dot(d, md), 0.0), 4.0);
-		vec3 cloud_col = vec3(0.055, 0.065, 0.088) + moon_color * (0.035 + side * 0.28);
+		vec3 night_cloud = vec3(0.055, 0.065, 0.088) + moon_color * (0.035 + side * 0.28);
+		vec3 day_cloud = vec3(0.62, 0.68, 0.76) + moon_color * (0.10 + side * 0.35);
+		vec3 cloud_col = mix(night_cloud, day_cloud, daylight);
 		float horizon_fade = smoothstep(0.015, 0.28, d.y) * (1.0 - smoothstep(0.72, 1.0, d.y) * 0.55);
 		col = mix(col, cloud_col, cl * cloud_amount * horizon_fade);
 	}
 
 	// ground hemisphere
-	col = mix(col, vec3(0.008, 0.010, 0.016), smoothstep(0.0, -0.16, d.y));
+	vec3 ground_haze = mix(vec3(0.008, 0.010, 0.016), vec3(0.22, 0.25, 0.26), daylight);
+	col = mix(col, ground_haze, smoothstep(0.0, -0.16, d.y));
 
 	COLOR = col;
 }
