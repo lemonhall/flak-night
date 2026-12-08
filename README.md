@@ -7,11 +7,17 @@ Godot 4.7 第一人称 3D 防空炮游戏。夜里守一座空军基地，用双
 ## 运行
 
 ```powershell
-# 直接玩（窗口 1600x900，内部 1920x1080）
-& "E:\Godot_v4.7.2-stable_win64.exe\Godot_v4.7.2-stable_win64.exe" --path E:\development\flak-night
+# 在项目根目录运行（需要 Godot 4.7+，Forward+ / Vulkan）
+godot --path .
 
 # 用编辑器打开
-& "E:\Godot_v4.7.2-stable_win64.exe\Godot_v4.7.2-stable_win64.exe" --editor --path E:\development\flak-night
+godot --editor --path .
+```
+
+Windows 下也可以直接用 Godot 可执行文件：
+
+```powershell
+& "C:\path\to\Godot_v4.7-stable_win64.exe" --path .
 ```
 
 首次运行 Godot 会导入 `textures/` 与 `audio/`（已带 `.import`，正常几秒完成）。项目使用 Forward+，需要 Vulkan 显卡；本机 RTX 2070 在 1080p 高画质下运行流畅。
@@ -107,13 +113,13 @@ flak-night/
 & $godot --path . -- --groundtest
 ```
 
-实测：`--santatest` 打印 `post mode=true count=1 bells=true`，离场后 `mode=false bells=false`，第二次 `count=2`；`--groundtest` 的距离每秒减少约 12 m；`--s57` 截图确认按 `3` 能切到 57mm 并开火。`--autoplay` 能连续击落目标，`--bombtest` 验证投弹扣基地，`--wavetest` 验证波次推进。截图由游戏内 `get_viewport().get_texture()` 直接保存。
+实测：`--santatest` 打印 `post mode=true count=1 bells=true`，离场后 `mode=false bells=false`，第二次 `count=2`；`--groundtest` 的距离每秒减少约 12 m；`--capture=s57` 截图确认按 `3` 能切到 57mm 并开火。`--autoplay` 能连续击落目标，`--bombtest` 验证投弹扣基地，`--wavetest` 验证波次推进。截图由游戏内 `get_viewport().get_texture()` 直接保存。
 
 ## 已知限制
 
 - 本机测试环境的 WASAPI 没有可用输出设备，Godot 回退到 dummy 音频驱动，所以**声音只验证了加载与播放调用，没有实际听感**。音频文件本身是 44.1 kHz / 16-bit 单声道 WAV，正常 Windows 声卡上会通过 `SFX` / `Music` / `Ambience` 总线播放。
 - 飞机与炮塔是程序化低多边形，远看成立，贴到 20 m 以内能看出是基本体拼的；这是「无外部美术资源」的取舍。
-- 地面装甲车在 200–300 m 上只有十几像素，靠车灯、红色顶灯和命中时的炮位震动/烟尘暴露位置；`TAB` 锁定后框会跟着它。
+- 地面装甲车在 75–300 m 上只有十几像素，靠车灯、红色顶灯和命中时的炮位震动/烟尘暴露位置；`TAB` 锁定后框会跟着它。
 - 菜单和战斗都按 1920×1080 设计，用 `canvas_items` 拉伸适配其它分辨率。
 
 ## 许可
