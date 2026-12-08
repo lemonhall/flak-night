@@ -1,0 +1,121 @@
+# FLAK NIGHT / 夜战高炮
+
+Godot 4.7 第一人称 3D 防空炮游戏。夜里守一座空军基地，用双联 / 四联 35mm 和 57mm 高炮把来袭飞机打下来。所有模型、贴图、音效都是运行时/脚本程序化生成，仓库里没有一张外部美术资源。
+
+![主菜单](shots/menu.png)
+
+## 运行
+
+```powershell
+# 直接玩（窗口 1600x900，内部 1920x1080）
+& "E:\Godot_v4.7.2-stable_win64.exe\Godot_v4.7.2-stable_win64.exe" --path E:\development\flak-night
+
+# 用编辑器打开
+& "E:\Godot_v4.7.2-stable_win64.exe\Godot_v4.7.2-stable_win64.exe" --editor --path E:\development\flak-night
+```
+
+首次运行 Godot 会导入 `textures/` 与 `audio/`（已带 `.import`，正常几秒完成）。项目使用 Forward+，需要 Vulkan 显卡；本机 RTX 2070 在 1080p 高画质下运行流畅。
+
+## 操作
+
+| 输入 | 作用 |
+| --- | --- |
+| 鼠标 | 转动炮塔 / 俯仰炮管（第一人称，带一点重型炮座的跟随惯性） |
+| 左键 | 开火 |
+| 右键 | 光学瞄准镜（24° 视场，带密位分划与测距读数） |
+| `1` / `2` / `3` | 换炮：双联 35mm / 四联 35mm / 57mm |
+| `Q` / `E` | 循环换炮 |
+| `TAB` | 切换锁定目标（`Shift+TAB` 反向，锁定框变绿） |
+| `R` | 装填 |
+| `Shift` | 微调瞄准（灵敏度 ×0.32） |
+| `ESC` | 暂停 / 继续 |
+
+## 三门口径
+
+| | 双联 35mm | 四联 35mm | 57mm |
+| --- | --- | --- | --- |
+| 每管射速 | 520 发/分 | 470 发/分 | 160 发/分 |
+| 合计射速 | ~17 发/秒 | ~31 发/秒 | ~2.7 发/秒 |
+| 初速 | 1050 m/s | 1020 m/s | 940 m/s |
+| 单发伤害 | 34 | 26 | 200 |
+| 弹链 | 420 | 760 | 60 |
+| 装填 | 4.6 s | 6.8 s | 3.8 s |
+| 近炸半径 | 9 m | 8 m | 15 m |
+| 定位 | 均衡 | 弹幕覆盖 | 重锤 / 破片 |
+
+热量会累积，打满 100 进入过热，需要等炮管冷却；弹链打空自动装填。光学镜里会显示目标距离，超过 3000 m 标 `OUT OF RANGE`。
+
+## 玩法系统
+
+- **真实弹道**：炮弹有飞行时间与 9.81 m/s² 重力下坠，每一发都做逐帧射线检测；近炸引信在目标附近起爆，破片按距离衰减伤害。
+- **提前量**：HUD 青色准星是按当前目标速度、距离和弹道下坠迭代解算的射击提前点；准星与提前点之间有一条很淡的引导线。
+- **十波空袭 + 无尽**：螺旋桨攻击机、喷气战斗机、四发重轰炸机混编。轰炸机飞到基地附近会投弹，炸弹落地扣基地完好度；敌机飞过防线也会扣。基地 **150** 点，每波清空维修 **+8**；归零即失败。
+- **波次节奏**：每波清空（全部击落，或敌机越过防线）后 **6 秒**进入下一波；敌机越过防线立即判定“突破”（-4）并移出本波。开波时炮口自动转向来袭方位，同波飞机从一个大方向、以 **500–650 m 侧向穿越**的航线进入；出机间隔 2.2–3.4 秒。飞机速度压到 55–75 m/s，留出瞄准时间。
+- **看得到的目标**：机体放大到 2 倍、加自发光与柔和识别光晕、夜航灯加大；相机抬到炮管上方，不再被自己的炮管挡视线。`TAB` 可在多个目标间循环锁定。
+- **部件破坏**：机翼、尾翼有独立耐久；打断机翼会掉件、翻滚坠毁，尾翼打断会失控。打圣诞老人时可以**逐只点掉 12 只麋鹿**（每只 +200），全灭后雪橇下坠。
+- **地面突袭**：第 4 / 7 / 10 波有装甲车从跑道一侧推进到 **75 m** 内，用车载机枪扫射炮位并扣基地；可用高炮平射，`TAB` 也能锁定它们。
+- **损伤表现**：命中火花、金属声、杀敌播报；重轰被击落有更大的爆炸与坠落烟迹。
+- **夜间写实向场景**：程序化星空 / 月面 / 云层 shader，体积雾，四座扫射探照灯（真实 Spotlight + 可见光柱），雪地 PBR 贴图，SSAO / SSIL / ACES / Bloom / 胶片颗粒与色差后处理。
+- **12 只麋鹿的圣诞老人（彩蛋）**：第 3 波后最多来 **3 次**。首次在 30–50 秒，之后间隔 45–80 秒；出场时**清空空袭、暂停波次**，播 **Jingle Bells** 钟琴版 BGM（`tools/gen_jingle.py` 合成，15.9 秒循环），并自动把炮口转向他。体型放大到 3.6 倍，400 m 侧向穿过基地；打掉雪橇 +5000，逐只点麋鹿每只 +200，全灭 12 只后雪橇下坠。
+
+![战斗](shots/action.png)
+
+## 截图
+
+| | |
+| --- | --- |
+| ![第一波](shots/start.png) | ![游戏](shots/game.png) |
+| ![光学瞄准](shots/optics.png) | ![彩蛋](shots/santa.png) |
+| ![打断机翼](shots/wing.png) | ![地面装甲车](shots/ground.png) |
+
+## 工程结构
+
+```
+flak-night/
+  scenes/            main_menu.tscn / game.tscn（根节点只挂脚本）
+  scripts/
+    autoload/        app.gd（设置/存档/命令行）、sfx.gd（音频池与音乐交叉淡入）
+    world/           env_builder.gd（夜空/机场/探照灯/雪）、searchlight.gd
+    weapons/         gun_data.gd、gun_models.gd（三套炮的程序化模型）、gunner.gd、shell.gd
+    air/             air_models.gd（飞机/雪橇模型）、aircraft.gd（部件破坏/麋鹿）、ground_unit.gd、bomb.gd、waves.gd
+    fx/              fx.gd、puff.gd、flash_light.gd、flash_sprite.gd、casing.gd
+    ui/              hud.gd、reticle.gd
+    util/            mesh_factory.gd（loft/翼型/圆角壳体）、mats.gd
+  shaders/           sky / post / optic / beam
+  textures/          Python 生成的雪地、混凝土、金属法线、烟、火光、曳光、雪花
+  audio/             Python 合成的炮声、爆炸、喷气/螺旋桨循环、风声、Jingle Bells、音乐
+  tools/             gen_assets.py（贴图+音频生成）、gen_jingle.py（圣诞铃铛曲）、test_mesh.gd（网格自检）
+  shots/             实际运行截图
+```
+
+模型全部用 `MeshFactory` 在运行时拼：机身/机翼用截面 loft 与 NACA 近似翼型，炮塔壳体用圆角矩形截面 loft，炮管带后坐套筒、散热环和炮口制退器。没有用任何外部模型或贴图。
+
+## 调试 / 验证参数
+
+```powershell
+# 自动瞄准开火 26 秒，打印得分、换炮、圣诞老人击落结果
+& $godot --path . -- --autoplay
+
+# 让一架轰炸机飞过基地投弹，24 秒后打印基地血量（验证投弹与扣血）
+& $godot --path . -- --bombtest
+
+# 跑一张 1920x1080 截图后退出：menu / start / game / action / optics / santa / ground / wing / s57 / pause / over
+& $godot --path . -- --capture=action
+
+# 单独验证：圣诞老人出场/清场/离场/第二次出现；装甲车是否真的在推进
+& $godot --path . -- --santatest
+& $godot --path . -- --groundtest
+```
+
+实测：`--santatest` 打印 `post mode=true count=1 bells=true`，离场后 `mode=false bells=false`，第二次 `count=2`；`--groundtest` 的距离每秒减少约 12 m；`--s57` 截图确认按 `3` 能切到 57mm 并开火。`--autoplay` 能连续击落目标，`--bombtest` 验证投弹扣基地，`--wavetest` 验证波次推进。截图由游戏内 `get_viewport().get_texture()` 直接保存。
+
+## 已知限制
+
+- 本机测试环境的 WASAPI 没有可用输出设备，Godot 回退到 dummy 音频驱动，所以**声音只验证了加载与播放调用，没有实际听感**。音频文件本身是 44.1 kHz / 16-bit 单声道 WAV，正常 Windows 声卡上会通过 `SFX` / `Music` / `Ambience` 总线播放。
+- 飞机与炮塔是程序化低多边形，远看成立，贴到 20 m 以内能看出是基本体拼的；这是「无外部美术资源」的取舍。
+- 地面装甲车在 200–300 m 上只有十几像素，靠车灯、红色顶灯和命中时的炮位震动/烟尘暴露位置；`TAB` 锁定后框会跟着它。
+- 菜单和战斗都按 1920×1080 设计，用 `canvas_items` 拉伸适配其它分辨率。
+
+## 许可
+
+代码与生成资产为本次项目自建；Godot 引擎本体按其 MIT 许可。

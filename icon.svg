@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <rect width="128" height="128" rx="20" fill="#0a0f18"/>
+  <circle cx="64" cy="64" r="42" fill="none" stroke="#8fd6a8" stroke-width="2" opacity="0.7"/>
+  <circle cx="64" cy="64" r="7" fill="#e8ffe8"/>
+  <path d="M64 12v28M64 88v28M12 64h28M88 64h28" stroke="#8fd6a8" stroke-width="3"/>
+  <path d="M30 98l18-18M98 98L80 80M30 30l18 18M98 30L80 48" stroke="#8fd6a8" stroke-width="2" opacity="0.55"/>
+  <text x="64" y="118" font-family="Arial" font-size="12" fill="#8fd6a8" text-anchor="middle" opacity="0.8">FLAK NIGHT</text>
+</svg>
