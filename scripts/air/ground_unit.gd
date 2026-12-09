@@ -12,6 +12,7 @@ var fire_t := 2.5
 var t := 0.0
 var hit_radius := 5.5
 var kind := "tank"
+var is_egg := false
 var target_pos := Vector3.ZERO
 var velocity := Vector3.ZERO
 

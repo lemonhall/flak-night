@@ -662,6 +662,8 @@ func _run_groundtest() -> void:
 		get_tree().quit()
 		return
 	var gu: GroundUnit = ground_units[0]
+	wave_active = true
+	spawn_queue.clear()
 	print("GROUNDTEST start dist=%.0f pos=%s" % [gu.global_position.length(), str(gu.global_position)])
 	for i in 6:
 		await get_tree().create_timer(1.0).timeout
